@@ -4,7 +4,7 @@
 
 실험의 출발점은 **세 필드를 한 번에 생성하는 편이 나을까, 요소를 먼저 찾고 행동을 결정하는 편이 나을까?**였습니다. 같은 문제를 DeBERTa와 Llama의 역할 분담, 상위 후보를 이용한 재선택, WebLlama의 단일 응답 생성으로 풀어 봤습니다. 이후 프롬프트와 학습 목표를 바꿔 가며 잘못된 요소 선택과 값 추출 오류를 줄이는 방법을 탐색했습니다.
 
-[세 가지 예측 방식](#세-가지-예측-방식) · [프롬프트 실험](#프롬프트-실험) · [SFT와 강화학습](#sft와-강화학습) · [전체 실험 지도](#전체-실험-지도) · [평가 결과](#평가-결과) · [실행 방법](#실행-방법)
+[세 가지 예측 방식](#세-가지-예측-방식) · [Mind2Web 코드 비교](#mind2web-코드-활용과-변경점) · [프롬프트 실험](#프롬프트-실험) · [SFT와 강화학습](#sft와-강화학습) · [전체 실험 지도](#전체-실험-지도) · [평가 결과](#평가-결과) · [실행 방법](#실행-방법)
 
 ## 세 가지 예측 방식
 
@@ -37,6 +37,29 @@ text_input(text="Oslo", uid="2")
 파서는 함수명 `text_input`을 `TYPE`으로, `text`를 `value`로 해석하고 2번을 원래 ID인 `arrival`로 복원합니다. 클릭은 `click(uid="3")`, 선택은 `change(value="Economy", uid="4")`처럼 표현했습니다. 실험 버전에 따라 번호 필드에 `uid` 또는 `idx`를 사용했습니다.
 
 [07번 미세조정 실험](notebooks/original_experiments/07_webllama_finetuning.ipynb)에서는 프롬프트를 손실 계산에서 제외하고, 숫자 토큰의 가중치를 높이는 방법도 시도했습니다. 이 설정은 ID 외에 날짜나 금액 속 숫자에도 적용될 수 있습니다. [09번 배치 추론](notebooks/original_experiments/09_webllama_and_gemini_inference.ipynb)에서는 WebLlama에 계획 한 문장과 행동 JSON을 생성하도록 요청했습니다.
+
+## Mind2Web 코드 활용과 변경점
+
+[OSU NLP Group의 Mind2Web](https://github.com/OSU-NLP-Group/Mind2Web) 웹 에이전트 코드를 참고해 **후보 검색과 행동 예측을 두 단계로 나누는 구조**를 경진대회 데이터에 적용했습니다. 가장 크게 바꾼 부분은 두 모델 사이에 전달하는 정보입니다. 후보 목록을 넘기는 방식과 **이미 선택한 요소 하나만 넘기는 방식**을 모두 구현했습니다.
+
+| 비교 지점 | Mind2Web 원본 구현 | 경진대회에서 바꾼 부분 |
+|---|---|---|
+| 후보 표현 | [`format_candidate`](https://github.com/OSU-NLP-Group/Mind2Web/blob/main/src/candidate_generation/dataloader.py#L19-L42)가 `backend_node_id`를 기준으로 DOM을 잘라 상위 경로와 대상 하위 트리를 표현 | CSV의 `candidate_elements`에서 `candidate_id`로 요소를 찾고 태그·텍스트·속성·설명을 문자열로 구성 |
+| 문맥과 후보 비교 | [후보 학습 데이터](https://github.com/OSU-NLP-Group/Mind2Web/blob/main/src/candidate_generation/dataloader.py#L44-L70)에서 목표와 최근 행동 3개를 후보와 짝지어 [CrossEncoder](https://github.com/OSU-NLP-Group/Mind2Web/blob/main/src/candidate_generation/train.py)로 관련성 학습 | 목표와 이력에 다음 행동을 요약한 `next_action_query`를 추가하고 DeBERTa와 BGE로 후보를 재정렬 |
+| 오답 구성 | 정답·오답 후보 목록에서 각각 무작위 표본 추출 | 정답과 태그가 같거나 단어가 겹치는 요소를 우선 모으고 BM25 점수와 무작위 추출을 조합 |
+| 행동 출력 | [생성형과 객관식 입력](https://github.com/OSU-NLP-Group/Mind2Web/blob/main/src/action_prediction/dataloader.py#L19-L119) 모두 행동 모델이 대상 요소까지 선택하며, 정답 후보가 없다는 응답도 허용 | 상위 후보에서 Llama가 다시 고르는 방식과 ID를 고정하고 `op`·`value`만 JSON으로 받는 방식을 분리 |
+
+### 같은 화면에서 두 방식은 어떻게 달라질까?
+
+도착지와 출발지가 모두 입력란이면 태그만으로는 둘을 구분하기 어렵습니다. 이 문제를 [03번 노트북](notebooks/original_experiments/03_deberta_bge_ranking_and_llama.ipynb)에서 학습 데이터와 추론 단계로 나눠 다뤘습니다.
+
+1. **비슷한 오답을 학습에 포함했습니다.** DeBERTa용 `prepare_train_examples`의 한 버전은 같은 페이지에서 후보를 최대 30개 뽑아 BM25로 정렬합니다. 상위 최대 6개와 2위 이하에서 무작위로 최대 2개를 뽑고, 전체 후보 풀에서 쉬운 오답을 최대 2개 추가합니다. 두 추출 범위가 겹쳐 같은 오답이 다시 선택될 수 있습니다.
+2. **후보를 남기는 실험에서는** `append_top_candidates_to_csv`로 점수순 후보를 저장했습니다. Llama에는 행동과 값을 먼저 판단하고 제시된 ID 안에서만 고르도록 지시했습니다. 도착지가 2위여도 목록에 남아 있다면 선택할 수 있습니다.
+3. **ID를 고정하는 실험에서는** 1단계 결과 CSV를 행 ID로 조회해 대상 요소 하나만 Llama에 전달했습니다. `llama3_mind2web_lora`는 JSON 출력만 요구했고, `llama3_mind2web_final_strategy_ver2`는 TYPE 값은 요청문에서, SELECT 값은 요소에서 찾도록 지시했습니다. 두 번째 버전의 검증 분기는 불일치를 검사하지만 자동 보정은 구현하지 않았습니다.
+
+두 방식의 차이를 검증하려면 동일한 후보 점수와 검증셋에서 **검색 1위가 틀렸을 때 Llama가 복구한 건수**와 **1위가 맞았는데 재선택으로 틀린 건수**를 함께 집계해야 합니다. 기존 기록만으로 어느 방식이 더 정확했는지는 판단하기 어렵습니다.
+
+> **출처와 비교 범위**　원본 링크는 Mind2Web의 `main` 브랜치입니다. 실험 당시 사용한 커밋과 수정 이력은 남아 있지 않아, 위 비교는 현재 확인 가능한 함수와 데이터 흐름을 기준으로 작성했습니다. WebLlama와 HIMPO는 별도 실험입니다.
 
 ## 프롬프트 실험
 
