@@ -1,25 +1,79 @@
 # Web Agent | 웹페이지에서 다음 행동 예측하기
 
-웹페이지의 HTML, 사용자의 목표, 이전 행동을 바탕으로 **어떤 요소에 어떤 행동을 하고 어떤 값을 넣을지** 예측하는 경진대회 프로젝트입니다.
+사용자의 목표와 이전 행동, 현재 화면의 HTML을 보고 **어디에**(`target_id`), **무슨 행동을**(`op`), **어떤 값으로**(`value`) 수행할지 예측하는 경진대회 프로젝트입니다.
 
-> **핵심 질문**　정답이 후보 목록에서 빠졌을 때와 모델이 후보를 잘못 골랐을 때를 어떻게 구분할 수 있을까?
+실험의 출발점은 **세 필드를 한 번에 생성하는 편이 나을까, 요소를 먼저 찾고 행동을 결정하는 편이 나을까?**였습니다. 같은 문제를 DeBERTa와 Llama의 역할 분담, 상위 후보를 이용한 재선택, WebLlama의 단일 응답 생성으로 풀어 봤습니다. 이후 프롬프트와 학습 목표를 바꿔 가며 잘못된 요소 선택과 값 추출 오류를 줄이는 방법을 탐색했습니다.
 
-대회에서는 **DeBERTa·BGE로 후보를 좁히고 Llama 3·WebLlama로 행동을 생성하는 방식**을 실험했습니다. 이후 후보 검색 성능만 따로 측정할 수 있도록 경량 모델을 구현했습니다. 이 모델은 학습에 쓰지 않은 16개 사이트에서 **Recall@5 78.38%**를 기록했습니다.
+[세 가지 예측 방식](#세-가지-예측-방식) · [프롬프트 실험](#프롬프트-실험) · [SFT와 강화학습](#sft와-강화학습) · [전체 실험 지도](#전체-실험-지도) · [평가 결과](#평가-결과) · [실행 방법](#실행-방법)
 
-[전체 실험 지도](#전체-실험-지도) · [평가 결과](#평가-결과) · [실패 분석](#실패-분석) · [실행 방법](#실행-방법)
+## 세 가지 예측 방식
 
-## 한 번의 행동을 예측하는 과정
+예를 들어 “출발지는 서울, 도착지는 Oslo로 설정해 줘”라는 요청에서 서울은 이미 입력한 상태입니다. 다음 행동의 정답은 `{"op":"TYPE","value":"Oslo","target_id":"arrival"}`입니다. 이때 **도착지 입력란을 누가, 언제 결정하는지**가 세 방식의 차이입니다.
 
-사용자가 “출발지는 서울, 도착지는 Oslo로 설정해 줘”라고 요청했고, 이력에는 이미 서울을 입력한 기록이 있다고 가정합니다. 다음 단계에서는 출발지와 도착지 중 **아직 입력하지 않은 필드**를 찾아야 합니다.
+| 방식 | 대상 선택 | 모델이 한 번에 출력하는 내용 | 확인하려는 문제 |
+|---|---|---|---|
+| [① DeBERTa → Llama](notebooks/original_experiments/03_deberta_bge_ranking_and_llama.ipynb) | 재정렬 모델이 ID를 먼저 확정 | Llama가 `op`, `value` 생성 | 대상을 고정하면 값 추출에 집중할 수 있을까? |
+| [② 상위 후보 → Llama](notebooks/original_experiments/03_deberta_bge_ranking_and_llama.ipynb) | DeBERTa 또는 BGE가 후보를 압축하고 Llama가 재선택 | `op`, `value`, 후보 안의 `target_id` | 검색 1위가 틀려도 다른 후보에서 정답을 찾을 수 있을까? |
+| [③ WebLlama 동시 예측](notebooks/original_experiments/07_webllama_finetuning.ipynb) | WebLlama가 제공된 목록에서 직접 선택 | 함수 호출 하나에 행동·값·요소 번호를 함께 표현 | 세 필드를 서로 일관되게 생성할 수 있을까? |
 
-| 단계 | 처리 내용 | 예시 |
+### 대상을 먼저 고정한 뒤 행동 생성하기
+
+DeBERTa 교차 인코더로 작업 문맥과 각 요소의 관련성을 계산합니다. 두 번째 단계에서는 저장된 예측 ID를 행별로 읽고, 해당 요소의 태그·텍스트·속성을 찾아 Llama에 전달합니다. Llama의 출력은 `{"op":"TYPE","value":"Oslo"}`로 제한하고, 앞서 정한 ID와 결합합니다.
+
+이 구조에서는 첫 단계가 출발지 입력란을 고르면 두 번째 단계가 ID를 바꿀 수 없습니다. 그래서 **후보 3개 또는 5개를 남겨 두고 Llama가 행동과 값을 판단한 뒤 대상까지 다시 선택**하는 방식도 실험했습니다.
+
+### Hugging Face의 WebLlama로 세 필드 함께 생성하기
+
+Hugging Face의 [McGill-NLP/Llama-3-8B-Web](https://huggingface.co/McGill-NLP/Llama-3-8B-Web)을 불러와 WebLINX 대화 형식에 맞춰 작업 이력과 후보를 변환했습니다. 긴 요소 ID는 요청별로 짧은 번호로 바꿨습니다. 아래는 도착지에 2번을 부여한 예시입니다.
+
+```text
+[uid="1"] input "출발지"
+[uid="2"] input "도착지"
+[uid="3"] button "검색"
+
+text_input(text="Oslo", uid="2")
+```
+
+파서는 함수명 `text_input`을 `TYPE`으로, `text`를 `value`로 해석하고 2번을 원래 ID인 `arrival`로 복원합니다. 클릭은 `click(uid="3")`, 선택은 `change(value="Economy", uid="4")`처럼 표현했습니다. 실험 버전에 따라 번호 필드에 `uid` 또는 `idx`를 사용했습니다.
+
+[07번 미세조정 실험](notebooks/original_experiments/07_webllama_finetuning.ipynb)에서는 프롬프트를 손실 계산에서 제외하고, 숫자 토큰의 가중치를 높이는 방법도 시도했습니다. 이 설정은 ID 외에 날짜나 금액 속 숫자에도 적용될 수 있습니다. [09번 배치 추론](notebooks/original_experiments/09_webllama_and_gemini_inference.ipynb)에서는 WebLlama에 계획 한 문장과 행동 JSON을 생성하도록 요청했습니다.
+
+## 프롬프트 실험
+
+아래는 노트북에 작성한 지시문을 목적별로 요약한 것입니다. 각 행의 링크에서 실제 입력 템플릿과 출력 형식을 확인할 수 있습니다.
+
+| 실험 | 프롬프트에서 바꾼 부분 | 겨냥한 오류 |
 |---|---|---|
-| 문맥 구성 | 목표와 이력에서 남은 작업을 추출 | 도착지에 Oslo 입력 |
-| 후보 검색 | 요소의 태그·텍스트·속성을 비교해 순위 결정 | 1번 출발지 · 2번 도착지 · 3번 검색 |
-| 행동 생성 | 후보 번호와 행동, 필요한 값을 생성 | `{"uid":2,"op":"TYPE","value":"Oslo"}` |
-| 응답 검증 | 번호를 원래 ID로 복원하고 필수 값 확인 | `{"target_id":"arrival","op":"TYPE","value":"Oslo"}` |
+| [기본 JSON 출력](notebooks/original_experiments/06_unsloth_training_and_parsing.ipynb) | 목표·이력·후보와 정답 예시를 주고 세 필드를 JSON으로 출력하도록 지정 | 설명문이 섞여 파싱 실패 |
+| [값의 출처 지정](notebooks/original_experiments/03_deberta_bge_ranking_and_llama.ipynb) | 대상이 고정된 상태에서 단순 JSON 지시와 행동별 추출 규칙을 비교. TYPE은 사용자 요청에서, SELECT는 요소의 속성·텍스트에서 추출 | 예시 값 복사, 화면에 없는 선택지 생성 |
+| [ReAct 형식](notebooks/original_experiments/03_deberta_bge_ranking_and_llama.ipynb) | `[Thought]`와 `[Action]`을 분리하고 행동·값을 먼저 결정한 다음 제시된 후보 ID만 선택하도록 제한 | 존재하지 않는 ID 생성 |
+| [상태 추적과 후보 트리](notebooks/original_experiments/05_llama_sft_and_policy_experiments.ipynb) | 페이지 제목, 현재 작업 단계, 완료한 필드와 이력을 제공하고 태그별 가능한 행동을 트리로 표시 | 입력한 필드에 같은 작업 반복 |
+| [단계별 교차 검증](notebooks/original_experiments/04_inspect_agent_prompt.ipynb) | 목표와 이력 분석 → 다음 단계 결정 → 후보 탐색 → 선택한 요소의 태그·속성과 행동의 호환성 확인 | 이름이 비슷한 요소를 혼동 |
+| [예시 기반 함수 호출](notebooks/original_experiments/07_webllama_finetuning.ipynb) | 기부자 입력과 메뉴 게시 사례로 `text_input`과 `click`의 사용법을 보여 주고 후보 번호 범위를 명시 | 함수 인자와 후보 번호 혼동 |
+| [계획과 행동 분리](notebooks/original_experiments/08_top5_training_and_title_recovery.ipynb) | `<plan>`에 바로 다음 행동 한 문장, `<act>`에 세 필드의 JSON을 작성 | 여러 단계를 한 응답에서 실행하려는 문제 |
+| [행동별 전용 지시](notebooks/original_experiments/10_rules_and_claude_inference.ipynb) | TYPE은 필드명, SELECT는 옵션 일치, CLICK은 동사·역할을 우선하고 완료된 요소는 제외 | 이미 완료한 필드를 다시 선택 |
 
-`CLICK`은 요소를 클릭하고, `TYPE`은 값을 입력하며, `SELECT`는 옵션을 선택합니다. [응답 검증 코드](src/inference/index.js)는 목록 밖의 번호, 알 수 없는 행동, 값이 비어 있는 입력·선택 요청을 거부합니다.
+## SFT와 강화학습
+
+[05번 노트북](notebooks/original_experiments/05_llama_sft_and_policy_experiments.ipynb)에서 **SFT → HIMPO Round 1 → Round 2** 순서로 학습을 이어 가는 실험을 구성했습니다. RLHF에서 착안해 보상으로 생성 정책을 조정해 본 시도입니다. 실제 보상은 모델의 출력 확률과 정답 데이터로 계산했습니다. 사람의 평가를 수집해 별도 보상 모델을 학습하는 단계는 포함하지 않았습니다.
+
+| 단계 | 학습 신호와 구현 | 목적 |
+|---|---|---|
+| **SFT** | Llama 3 8B Instruct에 정답 행동을 바탕으로 만든 `<think>` → `<plan>` → `<act>` 형식의 학습 예제를 제공 | 정책 학습을 시작하기 전에 응답 구조와 후보 번호 사용법을 익히기 |
+| **HIMPO Round 1** | SFT 체크포인트에서 시작. 마지막 버전에서는 형식 위반 −0.5점, 형식이 맞지만 오답이면 0점, 세 필드가 모두 맞으면 1점 | 출력 형식 오류와 내용 오류를 구분 |
+| **HIMPO Round 2** | Round 1 체크포인트를 다시 불러와 `op`·`value`·`target_id`가 모두 일치하면 1점, 하나라도 틀리면 0점 | 형식 오류에 대한 별도 감점을 없애고 행동 전체의 일치 여부로 평가 |
+
+**보상 설계를 어떻게 바꿨나?** 초기 구현은 형식이 맞으면 기본 0.1점에 모델의 확신도를 더했습니다. 이 방식은 잘못된 입력란을 확신에 차서 골라도 점수를 받을 수 있습니다. 마지막 Round 1 코드에서는 확신도 보상을 주석 처리하고 정답과 직접 비교했습니다. Round 2에서는 형식 위반과 대상 선택 실패를 모두 0점으로 처리했습니다. 배치 평균 대비 상대 보상을 계산해 생성 토큰의 로그 확률을 조정하는 정책 경사 학습을 시도했습니다.
+
+<details>
+<summary>구현 세부 사항과 실험의 한계</summary>
+
+- 05번에는 여러 버전의 보상 함수가 있습니다. 위 표는 마지막 두 학습 셀의 설정을 기준으로 정리했습니다. DAPO에서 착안해 전부 맞거나 전부 틀린 그룹을 거르는 함수도 작성했지만, 마지막 Round 2 루프는 전체 보상을 직접 사용합니다.
+- Round 2에서는 KL 페널티 계수를 0.001로 설정했습니다. 참조 모델을 복제하는 코드가 있지만 실제 손실 함수의 KL 계산에는 균등 분포를 사용합니다.
+- [08번 DPO 실험](notebooks/original_experiments/08_top5_training_and_title_recovery.ipynb)은 별도 경로입니다. 정답 계획·행동과 오답 계획·행동을 `chosen`과 `rejected`로 짝지어 선호 학습을 시도했습니다.
+- 라운드별 성능 향상이나 예측 방식의 우열을 판단할 공통 검증 결과는 남아 있지 않습니다. 아래의 Recall@5 78.38%는 별도로 구현한 평균 퍼셉트론의 후보 검색 결과입니다.
+
+</details>
 
 ## 전체 실험 지도
 
