@@ -1,0 +1,56 @@
+[
+  {
+    "site_token": "demo0",
+    "task": "Choose City",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e1\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e2\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e3\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e4\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e5\",\"tag\":\"input\",\"text\":\"City\",\"attrs\":\"label=City\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e5",
+    "op": "TYPE",
+    "value": "Oslo"
+  },
+  {
+    "site_token": "demo1",
+    "task": "Choose Color",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e1\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e2\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e3\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e4\",\"tag\":\"select\",\"text\":\"Color\",\"attrs\":\"label=Color\"},{\"candidate_id\":\"e5\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e4",
+    "op": "SELECT",
+    "value": "Blue"
+  },
+  {
+    "site_token": "demo2",
+    "task": "Choose Reserve",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e1\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e2\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e3\",\"tag\":\"button\",\"text\":\"Reserve\",\"attrs\":\"label=Reserve\"},{\"candidate_id\":\"e4\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e5\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e3",
+    "op": "CLICK",
+    "value": ""
+  },
+  {
+    "site_token": "demo3",
+    "task": "Choose Airport",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e1\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e2\",\"tag\":\"input\",\"text\":\"Airport\",\"attrs\":\"label=Airport\"},{\"candidate_id\":\"e3\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e4\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e5\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e2",
+    "op": "TYPE",
+    "value": "OSL"
+  },
+  {
+    "site_token": "demo4",
+    "task": "Choose Country",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e1\",\"tag\":\"select\",\"text\":\"Country\",\"attrs\":\"label=Country\"},{\"candidate_id\":\"e2\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e3\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e4\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e5\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e1",
+    "op": "SELECT",
+    "value": "Norway"
+  },
+  {
+    "site_token": "demo3",
+    "task": "Choose Confirm",
+    "history": "",
+    "candidate_elements": "[{\"candidate_id\":\"e0\",\"tag\":\"button\",\"text\":\"Confirm\",\"attrs\":\"label=Confirm\"},{\"candidate_id\":\"e1\",\"tag\":\"a\",\"text\":\"Help\",\"attrs\":\"\"},{\"candidate_id\":\"e2\",\"tag\":\"a\",\"text\":\"Cancel\",\"attrs\":\"\"},{\"candidate_id\":\"e3\",\"tag\":\"a\",\"text\":\"Notes\",\"attrs\":\"\"},{\"candidate_id\":\"e4\",\"tag\":\"a\",\"text\":\"Home\",\"attrs\":\"\"},{\"candidate_id\":\"e5\",\"tag\":\"a\",\"text\":\"Menu\",\"attrs\":\"\"},{\"candidate_id\":\"e6\",\"tag\":\"a\",\"text\":\"Support\",\"attrs\":\"\"}]",
+    "target_id": "e0",
+    "op": "CLICK",
+    "value": ""
+  }
+]

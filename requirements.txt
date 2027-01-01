@@ -1,0 +1,3 @@
+# Optional Python notebooks only. JS evaluation requires no Python packages.
+jupyterlab>=4,<5
+torch>=2.2,<3
